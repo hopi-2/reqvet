@@ -31,6 +31,11 @@ Or install directly from GitHub:
     # Enforce strict pinning and output JSON for CI
     reqvet requirements.txt --require-pinned --json
 
+The text report ends with a summary such as `Packages: 3, passed: 1, warnings: 1, errors: 3`.
+Each normalized package name counts once. A package passes if it has no warnings or errors.
+Finding totals include all messages, including malformed lines and index warnings.
+Warnings alone still allow a successful exit. The JSON format is unchanged.
+
 ## Run Tests
 
     python -m unittest discover -s tests -v

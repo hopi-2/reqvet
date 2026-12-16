@@ -39,6 +39,32 @@ class ReqVetTests(unittest.TestCase):
             errors, _ = audit_requirements(req)
             self.assertEqual(len(errors), 1)
 
+    def test_summary_counts_unique_packages_separately_from_findings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            req = Path(tmp) / "requirements.txt"
+            req.write_text(
+                "clean==1\nbad_pkg\nBad-Pkg==2\nloose>=1\n???\n", encoding="utf-8"
+            )
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = main([str(req), "--require-pinned", "--disallow-loose-gte"])
+            self.assertEqual(code, 1)
+            self.assertEqual(out.getvalue().splitlines()[-1],
+                             "Packages: 3, passed: 1, warnings: 1, errors: 3")
+
+    def test_summary_distinguishes_package_and_index_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            req = Path(tmp) / "requirements.txt"
+            req.write_text(
+                "-i http://example.org/simple\nclean==1\nother @ http://example.org/file.whl\n",
+                encoding="utf-8",
+            )
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(main([str(req)]), 0)
+            self.assertEqual(out.getvalue().splitlines()[-1],
+                             "Packages: 2, passed: 1, warnings: 2, errors: 0")
+
     def test_json_flag(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             req = Path(tmp) / "requirements.txt"

@@ -54,6 +54,14 @@ def audit_requirements(
     disallow_loose_gte: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Audit requirements file and return (errors, warnings)."""
+    errors, warnings, _, _ = _audit(req_path, require_pinned, disallow_loose_gte)
+    return errors, warnings
+
+
+def _audit(
+    req_path: Path, require_pinned: bool, disallow_loose_gte: bool
+) -> tuple[list[str], list[str], int, int]:
+    """Return findings, unique package count and packages without findings."""
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -64,7 +72,9 @@ def audit_requirements(
     for line_no in malformed:
         errors.append(f"Malformed requirement at line {line_no}")
 
+    passed = 0
     for name, specs in packages.items():
+        before = len(errors) + len(warnings)
         if len(specs) > 1:
             unique_specs = sorted(set(specs))
             if len(unique_specs) > 1:
@@ -83,7 +93,12 @@ def audit_requirements(
             elif disallow_loose_gte and clean_spec.startswith(">="):
                 warnings.append(f"Package '{name}' uses loose '>=' bound: '{clean_spec}'")
 
-    return errors, warnings
+        # HTTP warnings were recorded during parsing, including index directives
+        # that do not belong to any package.
+        if len(errors) + len(warnings) == before and not any("http://" in spec for spec in specs):
+            passed += 1
+
+    return errors, warnings, len(packages), passed
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -129,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {msg}", file=sys.stderr)
         return 2
 
-    errors, warnings = validate_env_audit = audit_requirements(
+    errors, warnings, total, passed = _audit(
         args.file,
         require_pinned=args.require_pinned,
         disallow_loose_gte=args.disallow_loose_gte,
@@ -152,10 +167,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if errors:
         print(f"\nAudit failed with {len(errors)} error(s).", file=sys.stderr)
-        return 1
-
-    print(f"OK: {args.file} passed audit.")
-    return 0
+    else:
+        print(f"OK: {args.file} passed audit.")
+    print(f"Packages: {total}, passed: {passed}, warnings: {len(warnings)}, errors: {len(errors)}")
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":
